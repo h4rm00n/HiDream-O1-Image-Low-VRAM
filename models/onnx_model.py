@@ -130,11 +130,17 @@ class ONNXImageGenerationModel:
         path = self.onnx_dir.resolve() / f"{name}.onnx"
         if not path.exists():
             raise FileNotFoundError(f"ONNX model not found: {path}")
-        model = onnx.load(str(path))
-        model_bytes = model.SerializeToString()
-        del model
+        if "MIGraphXExecutionProvider" in self._providers:
+            model = onnx.load(str(path))
+            model_bytes = model.SerializeToString()
+            del model
+            return ort.InferenceSession(
+                model_bytes,
+                sess_options=self._sess_options,
+                providers=self._providers,
+            )
         return ort.InferenceSession(
-            model_bytes,
+            str(path),
             sess_options=self._sess_options,
             providers=self._providers,
         )
