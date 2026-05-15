@@ -9,13 +9,16 @@ All computation stays on CPU. The ONNX sessions use CPUExecutionProvider.
 """
 
 import gc
+import os
 import time
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
+import onnx
 import onnxruntime as ort
 import torch
+import tqdm
 
 from models.onnx_utils import (
     compute_mrope,
@@ -73,6 +76,9 @@ class ONNXImageGenerationModel:
         # Lower logging
         self._sess_options.log_severity_level = 3  # ERROR
 
+        # Resolve execution providers (GPU priority, CPU fallback)
+        self._providers = self._resolve_providers()
+
         # Load persistent (small) modules
         self._load_persistent_sessions()
 
@@ -100,14 +106,36 @@ class ONNXImageGenerationModel:
         self._vocab_size = tc.get("vocab_size", 151936)
         self._device = torch.device("cpu")  # CPU-only for ONNX inference
 
+    _GPU_PROVIDERS = [
+        "MIGraphXExecutionProvider",
+        "ROCMExecutionProvider",
+        "CUDAExecutionProvider",
+    ]
+
+    @staticmethod
+    def _resolve_providers():
+        available = ort.get_available_providers()
+        providers = []
+        for ep in ONNXImageGenerationModel._GPU_PROVIDERS:
+            if ep in available:
+                providers.append(ep)
+                break
+        providers.append("CPUExecutionProvider")
+        print(f"[onnx_model] Available providers: {available}")
+        print(f"[onnx_model] Using providers: {providers}")
+        return providers
+
     def _make_session(self, name):
-        path = self.onnx_dir / f"{name}.onnx"
+        path = self.onnx_dir.resolve() / f"{name}.onnx"
         if not path.exists():
             raise FileNotFoundError(f"ONNX model not found: {path}")
+        model = onnx.load(str(path))
+        model_bytes = model.SerializeToString()
+        del model
         return ort.InferenceSession(
-            str(path),
+            model_bytes,
             sess_options=self._sess_options,
-            providers=["CPUExecutionProvider"],
+            providers=self._providers,
         )
 
     def _load_persistent_sessions(self):
@@ -217,7 +245,11 @@ class ONNXImageGenerationModel:
 
         # 7. Decoder layers (on-demand loading)
         hidden_states = inputs_embeds
-        for layer_idx in range(self.num_layers):
+        step_label = f" {self._step_info}" if self._step_info else ""
+        for layer_idx in tqdm.tqdm(
+            range(self.num_layers), desc=f"Decoder layers{step_label}", unit="layer",
+            position=1, leave=False,
+        ):
             sess = self._load_decoder_session(layer_idx)
             outputs = sess.run(
                 None,

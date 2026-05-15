@@ -162,16 +162,22 @@ def generate_image_onnx(
 
     # Denoising loop
     for step_idx, step_t in enumerate(
-        tqdm.tqdm(sched.timesteps, desc="Generating (ONNX)")
+        tqdm.tqdm(sched.timesteps, desc="Denoising", unit="step")
     ):
+        total_steps = len(sched.timesteps)
+        step_label = f"step {step_idx + 1}/{total_steps}"
+        onnx_model._step_info = step_label
+
         t_pixeldit = 1.0 - step_t.float() / 1000.0
         sigma = (step_t.float() / 1000.0).clamp_min(T_EPS)
 
         # Conditional
+        onnx_model._step_info = step_label + " [cond]"
         x_pred_cond = forward_once(cond_sample, z, t_pixeldit.item())
         v_cond = (x_pred_cond.to(torch.float32) - z.to(torch.float32)) / sigma
 
         if uncond_sample is not None:
+            onnx_model._step_info = step_label + " [uncond]"
             x_pred_uncond = forward_once(uncond_sample, z, t_pixeldit.item())
             v_uncond = (x_pred_uncond.to(torch.float32) - z.to(torch.float32)) / sigma
             v_guided = v_uncond + guidance_scale * (v_cond - v_uncond)
