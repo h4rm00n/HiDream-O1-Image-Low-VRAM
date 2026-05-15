@@ -88,11 +88,18 @@ class DecoderLayerONNXWrapper(nn.Module):
 
         # Scaled dot-product attention
         scale = head_dim**-0.5
-        attn_weights = torch.matmul(q_rot, k_expanded.transpose(2, 3)) * scale
-        attn_weights = attn_weights + attention_mask
-        attn_weights = F.softmax(attn_weights, dim=-1, dtype=torch.float32).to(
-            q.dtype
-        )
+        # Compute attention in float32 to avoid fp16 overflow for large seq_len
+        q_rot_f32 = q_rot.float()
+        k_expanded_f32 = k_expanded.float()
+        v_expanded_f32 = v_expanded.float()
+        attn_weights = torch.matmul(q_rot_f32, k_expanded_f32.transpose(2, 3)) * scale
+        attn_weights = attn_weights + attention_mask.float()
+        # Stable softmax in float32
+        attn_weights = attn_weights - attn_weights.amax(dim=-1, keepdim=True)
+        attn_weights = torch.exp(attn_weights)
+        attn_weights = attn_weights / attn_weights.sum(dim=-1, keepdim=True)
+        attn_output = torch.matmul(attn_weights, v_expanded_f32)
+        attn_output = attn_output.to(q.dtype)
         attn_output = torch.matmul(attn_weights, v_expanded)
         attn_output = attn_output.transpose(1, 2).contiguous().reshape(
             *input_shape, -1
