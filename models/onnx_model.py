@@ -110,6 +110,7 @@ class ONNXImageGenerationModel:
         "MIGraphXExecutionProvider",
         "ROCMExecutionProvider",
         "CUDAExecutionProvider",
+        "DmlExecutionProvider",
     ]
 
     @staticmethod

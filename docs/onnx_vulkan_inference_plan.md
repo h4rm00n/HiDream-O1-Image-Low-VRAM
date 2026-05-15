@@ -401,9 +401,7 @@ sess_options.log_severity_level = 0
 ```
 HiDream-O1-Image/
 ├── scripts/
-│   ├── export_decoder_layer.py      # 阶段一：单层导出 + 验证
-│   ├── export_modules.py            # 阶段二：5 个持久模块导出 + 验证
-│   ├── export_decoder_layers.py     # 阶段二：全量 decoder 层导出 + 动态维度
+│   ├── export_all.py                # ONNX 模型导出（基础模块 + decoder layers）
 │   ├── verify_onnx.py               # 阶段四：ONNX vs PyTorch 数值对齐
 │   └── export_vision_encoder.py     # vision encoder 导出（可选，未实现）
 ├── models/

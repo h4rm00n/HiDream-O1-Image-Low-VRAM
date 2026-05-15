@@ -20,18 +20,29 @@ pip install onnxruntime transformers pillow torch einops
 
 ### 2. 导出 ONNX 模型
 
-ONNX 模型文件需要预先生成。使用项目中的导出脚本：
+ONNX 模型文件需要预先生成。使用 `scripts/export_all.py` 一次性导出所有模块：
 
 ```bash
-# 导出所有模块（embed / t_embedder / x_embedder / rms_norm / final_layer）
-python scripts/export_modules.py --model_path /path/to/HiDream-O1-Image-Dev
+# 导出全部模块（基础模块 + 36 层 decoder layers）
+python scripts/export_all.py --model_path /path/to/HiDream-O1-Image-Dev
 
-# 导出 36 层 decoder layer（每层一个文件）
-python scripts/export_decoder_layers.py --model_path /path/to/HiDream-O1-Image-Dev
+# 自定义输出目录（与推理脚本参数名统一为 --onnx_dir）
+python scripts/export_all.py --model_path /path/to/HiDream-O1-Image-Dev --onnx_dir /path/to/custom_output
+
+# 仅导出基础模块（不包含 decoder layers）
+python scripts/export_all.py --model_path /path/to/HiDream-O1-Image-Dev --skip_decoders
+
+# 仅导出 decoder layers
+python scripts/export_all.py --model_path /path/to/HiDream-O1-Image-Dev --skip_modules
+
+# 导出特定范围的 decoder layers
+python scripts/export_all.py --model_path /path/to/HiDream-O1-Image-Dev --layer_range 0 18
 
 # 验证数值对齐（可选）
 python scripts/verify_onnx.py --model_path /path/to/HiDream-O1-Image-Dev
 ```
+
+> **参数说明**：导出、推理、验证脚本统一使用 `--onnx_dir` 指定输出/输入目录。
 
 导出的文件默认存放在 `onnx_models/` 目录，共计 77 个文件（~15 GB）：
 
@@ -241,7 +252,6 @@ forward(input_ids, position_ids, vinputs, timestep, token_types)
 | `models/onnx_model.py` | ONNX 推理调度器（逐层加载/释放） |
 | `models/onnx_pipeline.py` | ONNX 去噪循环 / T2I 生成函数 |
 | `models/onnx_utils.py` | numpy MRoPE + Attention Mask 实现 |
-| `scripts/export_modules.py` | 常规模块 ONNX 导出 |
-| `scripts/export_decoder_layers.py` | Decoder 层 ONNX 导出（36 层） |
+| `scripts/export_all.py` | ONNX 模型导出（基础模块 + decoder layers） |
 | `scripts/verify_onnx.py` | ONNX vs PyTorch 数值对齐验证 |
 | `docs/onnx_vulkan_inference_plan.md` | 完整实现方案与进度文档 |
