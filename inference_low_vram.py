@@ -49,6 +49,8 @@ def main():
     p.add_argument("--prefetch_layers", action="store_true", default=False,
                    help="Preload next decoder layer on CPU while GPU computes current layer "
                         "(overlaps I/O with compute, reduces idle time)")
+    p.add_argument("--debug", action="store_true", default=False,
+                   help="Print per-layer debug progress messages")
     p.add_argument("--device", type=str, default="cuda:0",
                    help="Device for inference (e.g. cuda:0, cpu)")
     p.add_argument("--dtype", type=str, default="bfloat16", choices=["bfloat16", "float16", "float32"],
@@ -83,6 +85,7 @@ def main():
         layer_shards_path=args.layer_shards_path,
         prefetch_layers=args.prefetch_layers,
         layer_sleep=args.sleep,
+        debug=args.debug,
     )
 
     os.makedirs(os.path.dirname(os.path.abspath(args.output_image)), exist_ok=True)

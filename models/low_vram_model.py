@@ -54,12 +54,14 @@ class LowVRAMImageGenerationModel:
         layer_shards_path: Optional[str] = None,
         prefetch_layers: bool = False,
         layer_sleep: float = 0.0,
+        debug: bool = False,
     ):
         self.model_path = Path(model_path)
         self.device = torch.device(device)
         self.dtype = dtype
         self.use_prefetch = prefetch_layers
         self.layer_sleep = layer_sleep
+        self.debug = debug
 
         # Load config
         self.config = Qwen3VLConfig.from_pretrained(str(self.model_path), trust_remote_code=True)
@@ -326,7 +328,8 @@ class LowVRAMImageGenerationModel:
         head_dim = text_model.layers[0].self_attn.head_dim
 
         for layer_idx in self._layer_iter(self.num_decoder_layers):
-            print(f"\n[DEBUG] 开始计算第 {layer_idx} 层 (flash)", flush=True)
+            if self.debug:
+                print(f"\n[DEBUG] 开始计算第 {layer_idx} 层 (flash)", flush=True)
 
             sd = self._load_decoder_layer(layer_idx)
             decoder_layer = text_model.layers[layer_idx]
@@ -336,7 +339,8 @@ class LowVRAMImageGenerationModel:
             )
 
             torch.cuda.synchronize()
-            print(f"[DEBUG] 第 {layer_idx} 层计算完成 (flash)", flush=True)
+            if self.debug:
+                print(f"[DEBUG] 第 {layer_idx} 层计算完成 (flash)", flush=True)
 
             self._unload_decoder_layer(sd)
             if self.layer_sleep > 0:
@@ -436,7 +440,8 @@ class LowVRAMImageGenerationModel:
         hidden_states = inputs_embeds
 
         for layer_idx in self._layer_iter(self.num_decoder_layers):
-            print(f"\n[DEBUG] 开始计算第 {layer_idx} 层 (standard)", flush=True)
+            if self.debug:
+                print(f"\n[DEBUG] 开始计算第 {layer_idx} 层 (standard)", flush=True)
 
             sd = self._load_decoder_layer(layer_idx)
             decoder_layer = text_model.layers[layer_idx]
@@ -451,7 +456,8 @@ class LowVRAMImageGenerationModel:
             )
 
             torch.cuda.synchronize()
-            print(f"[DEBUG] 第 {layer_idx} 层计算完成 (standard)", flush=True)
+            if self.debug:
+                print(f"[DEBUG] 第 {layer_idx} 层计算完成 (standard)", flush=True)
 
             self._unload_decoder_layer(sd)
             if self.layer_sleep > 0:
@@ -482,7 +488,8 @@ class LowVRAMImageGenerationModel:
         sd_curr = self._load_decoder_layer(0)
 
         for layer_idx in self._layer_iter(n_layers - 1):
-            print(f"\n[DEBUG] 开始计算第 {layer_idx} 层 (prefetch-flash)", flush=True)
+            if self.debug:
+                print(f"\n[DEBUG] 开始计算第 {layer_idx} 层 (prefetch-flash)", flush=True)
 
             next_file = self._decoder_layer_files[layer_idx + 1]
             next_sd_holder = {}
@@ -499,7 +506,8 @@ class LowVRAMImageGenerationModel:
             )
 
             torch.cuda.synchronize()
-            print(f"[DEBUG] 第 {layer_idx} 层计算完成 (prefetch-flash)", flush=True)
+            if self.debug:
+                print(f"[DEBUG] 第 {layer_idx} 层计算完成 (prefetch-flash)", flush=True)
 
             t.join()
             self._unload_decoder_layer(sd_curr)
@@ -511,13 +519,15 @@ class LowVRAMImageGenerationModel:
             self._move_params_to_device(next_sd)
             sd_curr = next_sd
 
-        print(f"\n[DEBUG] 开始计算第 {n_layers - 1} 层 (prefetch-flash, last)", flush=True)
+        if self.debug:
+            print(f"\n[DEBUG] 开始计算第 {n_layers - 1} 层 (prefetch-flash, last)", flush=True)
         decoder_layer = text_model.layers[n_layers - 1]
         hidden_states = self._flash_layer_forward(
             hidden_states, decoder_layer, cos, sin, idx_ar, head_dim,
         )
         torch.cuda.synchronize()
-        print(f"[DEBUG] 第 {n_layers - 1} 层计算完成 (prefetch-flash, last)", flush=True)
+        if self.debug:
+            print(f"[DEBUG] 第 {n_layers - 1} 层计算完成 (prefetch-flash, last)", flush=True)
         self._unload_decoder_layer(sd_curr)
         if self.layer_sleep > 0:
             time.sleep(self.layer_sleep)
@@ -556,7 +566,8 @@ class LowVRAMImageGenerationModel:
         sd_curr = self._load_decoder_layer(0)
 
         for layer_idx in self._layer_iter(n_layers - 1):
-            print(f"\n[DEBUG] 开始计算第 {layer_idx} 层 (prefetch-standard)", flush=True)
+            if self.debug:
+                print(f"\n[DEBUG] 开始计算第 {layer_idx} 层 (prefetch-standard)", flush=True)
 
             next_file = self._decoder_layer_files[layer_idx + 1]
             next_sd_holder = {}
@@ -578,7 +589,8 @@ class LowVRAMImageGenerationModel:
             )
 
             torch.cuda.synchronize()
-            print(f"[DEBUG] 第 {layer_idx} 层计算完成 (prefetch-standard)", flush=True)
+            if self.debug:
+                print(f"[DEBUG] 第 {layer_idx} 层计算完成 (prefetch-standard)", flush=True)
 
             t.join()
             self._unload_decoder_layer(sd_curr)
@@ -590,7 +602,8 @@ class LowVRAMImageGenerationModel:
             self._move_params_to_device(next_sd)
             sd_curr = next_sd
 
-        print(f"\n[DEBUG] 开始计算第 {n_layers - 1} 层 (prefetch-standard, last)", flush=True)
+        if self.debug:
+            print(f"\n[DEBUG] 开始计算第 {n_layers - 1} 层 (prefetch-standard, last)", flush=True)
         decoder_layer = text_model.layers[n_layers - 1]
         hidden_states = decoder_layer(
             hidden_states,
@@ -601,7 +614,8 @@ class LowVRAMImageGenerationModel:
             use_cache=False,
         )
         torch.cuda.synchronize()
-        print(f"[DEBUG] 第 {n_layers - 1} 层计算完成 (prefetch-standard, last)", flush=True)
+        if self.debug:
+            print(f"[DEBUG] 第 {n_layers - 1} 层计算完成 (prefetch-standard, last)", flush=True)
         self._unload_decoder_layer(sd_curr)
         if self.layer_sleep > 0:
             time.sleep(self.layer_sleep)
